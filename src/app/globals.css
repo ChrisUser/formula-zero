@@ -1,26 +1,77 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  /* F1-inspired dark palette */
+  --color-background: #15151e;
+  --color-surface: #1e1e28;
+  --color-surface-elevated: #26262f;
+  --color-surface-hover: #303039;
+  --color-border: #303037;
+  --color-border-subtle: #26262f;
+  --color-text-primary: #f7f4f1;
+  --color-text-secondary: #aaaaaa;
+  --color-text-muted: #67676d;
+  --color-accent: #e10600;
+  --color-accent-dark: #710e10;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-purple-best: #a855f7;
+  --color-green-best: #22c55e;
+  --color-yellow-normal: #eab308;
+  --color-red-slow: #ef4444;
+
+  --color-tire-soft: #ef4444;
+  --color-tire-medium: #eab308;
+  --color-tire-hard: #f5f5f5;
+  --color-tire-intermediate: #22c55e;
+  --color-tire-wet: #3b82f6;
+
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #303037;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #47464c;
+}
+
+@keyframes flash {
+  0% {
+    background-color: rgba(225, 6, 0, 0.15);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
