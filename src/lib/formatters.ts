@@ -1,44 +1,40 @@
-/**
- * Convert lap duration in seconds to display format.
- * Example: 82.456 -> "1:22.456"
- */
-export function formatLapTime(seconds: number | null): string {
-  if (seconds === null || seconds <= 0) return "--:--.---";
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  const secsStr = secs.toFixed(3).padStart(6, "0");
-  return mins > 0 ? `${mins}:${secsStr}` : secsStr;
+/** 82.456 -> "1:22.456" */
+export function formatLapTime(seconds: number | null | undefined): string {
+  if (!seconds || seconds <= 0) return "–";
+  const ms = Math.round(seconds * 1000);
+  const mins = Math.floor(ms / 60_000);
+  const secs = ((ms % 60_000) / 1000).toFixed(3);
+  return mins > 0 ? `${mins}:${secs.padStart(6, "0")}` : secs;
 }
 
-/**
- * Format gap to leader or interval.
- * Examples: 1.234 -> "+1.234", null -> "--", "1 LAP" stays as is
- */
-export function formatGap(gap: number | string | null): string {
-  if (gap === null || gap === undefined) return "--";
-  if (typeof gap === "string") return gap;
-  if (gap === 0) return "INT";
-  return `+${gap.toFixed(3)}`;
+/** 1.234 -> "+1.234", "+1 LAP" -> "+1 LAP" */
+export function formatGap(gap: number | string | null | undefined): string {
+  if (gap === null || gap === undefined) return "–";
+  return typeof gap === "string" ? gap : `+${gap.toFixed(3)}`;
 }
 
-/**
- * Convert wind direction in degrees to compass direction.
- */
 export function degreesToCompass(degrees: number): string {
-  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  const index = Math.round(degrees / 45) % 8;
-  return dirs[index];
+  return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(degrees / 45) % 8];
 }
 
-/**
- * Format time as HH:MM:SS.
- */
-export function formatTime(isoDate: string): string {
-  const d = new Date(isoDate);
-  return d.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
+/** Local wall-clock time, HH:MM:SS. */
+export function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-GB");
+}
+
+/** 3725000 -> "1:02:05" */
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const hours = Math.floor(total / 3600);
+  const rest = `${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}`;
+  return hours ? `${hours}:${rest}` : rest;
+}
+
+export function formatCountdown(ms: number): string {
+  const mins = Math.max(0, Math.floor(ms / 60_000));
+  const days = Math.floor(mins / 1440);
+  const hours = Math.floor(mins / 60) % 24;
+  if (days) return `${days}d ${hours}h`;
+  return hours ? `${hours}h ${mins % 60}m` : `${mins % 60}m`;
 }

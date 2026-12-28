@@ -1,168 +1,97 @@
 "use client";
 
-import Image from "next/image";
-import { useRaceStore } from "@/stores/raceStore";
+import { Headshot } from "@/components/Headshot";
+import { Empty, Panel } from "@/components/Panel";
+import { getDrsState, teamColor } from "@/lib/constants";
+import { formatLapTime } from "@/lib/formatters";
+import { carSample, carState, usePlayer } from "@/stores/player";
 import { useUIStore } from "@/stores/uiStore";
-import { getDrsState } from "@/lib/constants";
+
+function Meter({ label, value, max, text, color }: { label: string; value: number; max: number; text: string; color: string }) {
+  return (
+    <div className="grid grid-cols-[56px_1fr_52px] items-center gap-2 text-xs">
+      <span className="text-text-muted">{label}</span>
+      <span className="h-2 overflow-hidden rounded-full bg-surface-elevated">
+        <span className={`block h-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-200 ${color}`} style={{ transform: `scaleX(${Math.min(1, value / max)})` }} />
+      </span>
+      <span className="text-right font-mono tabular-nums text-text-secondary">{text}</span>
+    </div>
+  );
+}
 
 export function TelemetryPanel() {
-  const { selectedDriverNumber } = useUIStore();
-  const { drivers, carData } = useRaceStore();
+  const number = useUIStore((s) => s.selectedDriverNumber);
+  const time = usePlayer((s) => s.time);
+  const live = usePlayer((s) => s.live);
+  const row = usePlayer((s) => s.snapshot?.drivers.find((d) => d.driver.driver_number === number));
 
-  if (!selectedDriverNumber) {
+  if (!number || !row) {
     return (
-      <div className="rounded-lg border border-border bg-surface h-full flex items-center justify-center">
-        <p className="text-xs text-text-muted">
-          Select a driver to view telemetry
-        </p>
-      </div>
+      <Panel title="Telemetry" className="h-full">
+        <Empty>Select a driver in the standings or on the track to see speed, gear, throttle and brake.</Empty>
+      </Panel>
     );
   }
 
-  const driver = drivers.get(selectedDriverNumber);
-  const data = carData.get(selectedDriverNumber);
-
-  if (!driver) return null;
-
-  const teamColor = `#${driver.team_colour}`;
-  const drsState = data ? getDrsState(data.drs) : "off";
-  const headshotUrl = driver.headshot_url?.replace("/1col/", "/2col/") || "";
+  const { driver } = row;
+  const car = carSample(number, time);
+  const state = carState(number, time);
+  const pit = row.pits.at(-1);
+  const facts: [string, string][] = [
+    ["Best lap", formatLapTime(row.bestLap?.lap_duration)],
+    ["Speed trap", row.lastLap?.st_speed ? `${row.lastLap.st_speed} km/h` : "–"],
+    ["Stops", String(row.pits.length)],
+    pit?.lane_duration && !pit.stop_duration
+      ? ["Pit lane time", `${pit.lane_duration.toFixed(1)} s`]
+      : ["Last stop", pit?.stop_duration ? `${pit.stop_duration.toFixed(1)} s` : "–"],
+  ];
 
   return (
-    <div className="rounded-lg border border-border bg-surface h-full flex flex-col overflow-hidden">
-      {/* Team color accent bar */}
-      <div className="h-[3px] shrink-0" style={{ backgroundColor: teamColor }} />
-
-      {/* Driver header */}
-      <div className="flex items-center gap-3 px-3 py-2 border-b border-border">
-        <div className="w-8 h-8 rounded-full overflow-hidden bg-surface-elevated shrink-0">
-          {headshotUrl && (
-            <Image
-              src={headshotUrl}
-              alt={driver.name_acronym}
-              width={32}
-              height={32}
-              className="object-cover object-top"
-              unoptimized
-            />
-          )}
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-sm">{driver.full_name}</span>
-            <span
-              className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded"
-              style={{ backgroundColor: teamColor + "30", color: teamColor }}
-            >
-              #{driver.driver_number}
-            </span>
+    <Panel title="Telemetry" className="h-full" aside={<span className="text-[11px] text-text-muted">Lap {row.currentLap || "–"}</span>}>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
+        <div className="flex items-center gap-3">
+          <Headshot driver={driver} size={44} />
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{driver.full_name}</p>
+            <p className="flex items-center gap-1.5 text-xs text-text-muted">
+              <span className="h-3 w-1 rounded-sm" style={{ backgroundColor: teamColor(driver.team_colour) }} />
+              #{driver.driver_number}, {driver.team_name}
+            </p>
           </div>
-          <div className="text-[10px] text-text-muted">{driver.team_name}</div>
         </div>
+
+        {car ? (
+          <>
+            <div className="flex items-end gap-6">
+              <p className="leading-none"><span className="text-4xl font-semibold">{car.speed}</span> <span className="text-xs text-text-muted">km/h</span></p>
+              <p className="leading-none"><span className="text-4xl font-semibold">{car.gear || "N"}</span> <span className="text-xs text-text-muted">gear</span></p>
+              {car.drs !== null && (
+                <p className={`ml-auto rounded px-2 py-1 text-xs font-semibold ${getDrsState(car.drs) === "open" ? "bg-green-best text-background" : "bg-surface-elevated text-text-muted"}`}>
+                  DRS {getDrsState(car.drs)}
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Meter label="Throttle" value={car.throttle} max={100} text={`${car.throttle}%`} color="bg-green-best" />
+              <Meter label="Brake" value={car.brake} max={100} text={car.brake ? "On" : "Off"} color="bg-red-slow" />
+              <Meter label="Engine" value={car.rpm} max={13_500} text={car.rpm.toLocaleString("en")} color="bg-text-secondary" />
+            </div>
+          </>
+        ) : (
+          <p className="py-6 text-center text-xs text-text-muted">
+            {live ? "Speed, gear and pedal data are published after the session." : state === "loading" || state === "idle" ? "Loading car data…" : state === "error" ? "Car data did not load. Retrying shortly." : "The car is not transmitting at this moment."}
+          </p>
+        )}
+
+        <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border-subtle pt-3 text-xs">
+          {facts.map(([label, value]) => (
+            <div key={label} className="flex justify-between gap-2">
+              <dt className="text-text-muted">{label}</dt>
+              <dd className="font-mono tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
-
-      {/* Telemetry grid */}
-      {data ? (
-        <div className="flex-1 p-3 grid grid-cols-3 gap-x-4 gap-y-1 content-center">
-          {/* Speed */}
-          <div className="text-center">
-            <div className="text-[9px] uppercase tracking-wider text-text-muted mb-0.5">
-              Speed
-            </div>
-            <div className="text-2xl font-mono font-bold leading-none">
-              {data.speed}
-            </div>
-            <div className="text-[8px] text-text-muted">km/h</div>
-          </div>
-
-          {/* Gear */}
-          <div className="text-center">
-            <div className="text-[9px] uppercase tracking-wider text-text-muted mb-0.5">
-              Gear
-            </div>
-            <div className="text-2xl font-mono font-bold leading-none">
-              {data.n_gear === 0 ? "N" : data.n_gear}
-            </div>
-          </div>
-
-          {/* DRS */}
-          <div className="text-center">
-            <div className="text-[9px] uppercase tracking-wider text-text-muted mb-0.5">
-              DRS
-            </div>
-            <div
-              className={`inline-block text-xs font-bold px-2 py-1 rounded mt-0.5 ${
-                drsState === "active"
-                  ? "bg-green-500/15 text-green-400"
-                  : drsState === "eligible"
-                    ? "bg-yellow-500/15 text-yellow-400"
-                    : "bg-surface-elevated text-text-muted"
-              }`}
-            >
-              {drsState === "active"
-                ? "OPEN"
-                : drsState === "eligible"
-                  ? "ELIG"
-                  : "OFF"}
-            </div>
-          </div>
-
-          {/* Throttle */}
-          <div className="col-span-3 flex items-center gap-2 mt-1">
-            <span className="text-[9px] uppercase tracking-wider text-text-muted w-10 shrink-0">
-              Thr
-            </span>
-            <div className="flex-1 h-2 bg-surface-elevated rounded-full overflow-hidden">
-              <div
-                className="h-full bg-green-500 rounded-full transition-all duration-100"
-                style={{ width: `${data.throttle}%` }}
-              />
-            </div>
-            <span className="text-[10px] font-mono w-8 text-right tabular-nums text-text-secondary">
-              {data.throttle}%
-            </span>
-          </div>
-
-          {/* Brake */}
-          <div className="col-span-3 flex items-center gap-2">
-            <span className="text-[9px] uppercase tracking-wider text-text-muted w-10 shrink-0">
-              Brk
-            </span>
-            <div className="flex-1 h-2 bg-surface-elevated rounded-full overflow-hidden">
-              <div
-                className="h-full bg-red-500 rounded-full transition-all duration-100"
-                style={{ width: `${data.brake}%` }}
-              />
-            </div>
-            <span className="text-[10px] font-mono w-8 text-right tabular-nums text-text-secondary">
-              {data.brake}%
-            </span>
-          </div>
-
-          {/* RPM */}
-          <div className="col-span-3 flex items-center gap-2">
-            <span className="text-[9px] uppercase tracking-wider text-text-muted w-10 shrink-0">
-              RPM
-            </span>
-            <div className="flex-1 h-2 bg-surface-elevated rounded-full overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-100"
-                style={{
-                  width: `${Math.min(100, (data.rpm / 15000) * 100)}%`,
-                  backgroundColor: teamColor,
-                }}
-              />
-            </div>
-            <span className="text-[10px] font-mono w-8 text-right tabular-nums text-text-secondary">
-              {Math.round(data.rpm / 1000)}k
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
-          Waiting for telemetry...
-        </div>
-      )}
-    </div>
+    </Panel>
   );
 }

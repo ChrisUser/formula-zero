@@ -1,265 +1,110 @@
 import type {
-  Driver,
-  CarLocation,
-  CarData,
-  Position,
-  Interval,
-  Lap,
-  Stint,
-  PitStop,
-  Weather,
-  RaceControlMessage,
-  TeamRadio,
-  Session,
-  Meeting,
-  SessionKey,
+  ChampionshipDriver, ChampionshipTeam, Driver, Interval, Lap, Meeting,
+  MultiViewerTrackData, PitStop, Position, RaceControlMessage, Session,
+  SessionResult, Stint, TeamRadio, Weather,
 } from "@/types/f1";
+import outlines from "@/data/outlines.json";
+import type { LiveRows } from "./liveFeed";
+import type { CompactCarData, CompactLocations } from "./compact";
 
-class OpenF1Error extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "OpenF1Error";
+export class ApiError extends Error {
+  constructor(public status: number, public code: string) {
+    super(code);
+    this.name = "ApiError";
   }
 }
 
-// ---- Rate-limited request queue ----
-// OpenF1 free tier: 3 req/s, 30 req/min.
-// We run requests serially with 700ms spacing → ~1.4 req/s, ~25 req/30s.
-// This leaves headroom and avoids any burst issues.
-
-const queue: Array<{
-  execute: () => Promise<void>;
-}> = [];
-let running = false;
-let lastRequestTime = 0;
-const MIN_INTERVAL_MS = 700;
-
-async function processQueue() {
-  if (running) return;
-  running = true;
-
-  while (queue.length > 0) {
-    const now = Date.now();
-    const waitTime = Math.max(0, MIN_INTERVAL_MS - (now - lastRequestTime));
-    if (waitTime > 0) {
-      await new Promise((r) => setTimeout(r, waitTime));
-    }
-
-    const item = queue.shift();
-    if (!item) break;
-
-    lastRequestTime = Date.now();
-    await item.execute();
+async function getJson<T>(url: string, signal?: AbortSignal, retries = 1): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, { signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError(0, "offline");
   }
-
-  running = false;
-}
-
-function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    queue.push({
-      execute: () => fn().then(resolve, reject),
-    });
-    processQueue();
-  });
-}
-
-/** Drain any pending queued requests (e.g. on session change). */
-export function clearRequestQueue() {
-  queue.length = 0;
-}
-
-/**
- * OpenF1 API filter operators are encoded as part of the parameter name.
- * Example: `date>=2024-03-10T14:00:00` becomes query param `date%3E%3D=2024-03-10T14:00:00`
- * The `>=`, `<=`, `>`, `<` are appended to the key name, and the `>` / `<` chars
- * get URL-encoded by the browser/fetch automatically.
- *
- * Tested against live API: `?date%3E=2026-03-29T04:10:20` returns filtered results (200 OK).
- */
-function buildQueryString(params: object): string {
-  const parts: string[] = [];
-  for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
-    if (value === undefined || value === null) continue;
-    parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
-  }
-  return parts.length > 0 ? `?${parts.join("&")}` : "";
-}
-
-async function fetchEndpointRaw<T>(
-  endpoint: string,
-  params: object = {},
-  retries = 2,
-): Promise<T[]> {
-  const qs = buildQueryString(params);
-  const url = `/api/f1/${endpoint}${qs}`;
-
-  const res = await fetch(url);
-
   if (res.status === 429 && retries > 0) {
-    const retryAfter = parseInt(res.headers.get("Retry-After") || "3", 10);
-    await new Promise((r) => setTimeout(r, retryAfter * 1000));
-    return fetchEndpointRaw<T>(endpoint, params, retries - 1);
+    const seconds = Math.min(30, Number(res.headers.get("Retry-After")) || 5);
+    await new Promise((r) => setTimeout(r, seconds * 1000));
+    signal?.throwIfAborted();
+    return getJson(url, signal, retries - 1);
   }
-
   if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new OpenF1Error(res.status, `${endpoint} failed (${res.status}): ${body}`);
+    const body = await res.json().catch(() => null);
+    throw new ApiError(res.status, body?.error ?? "unknown");
   }
-
   return res.json();
 }
 
-function fetchEndpoint<T>(
-  endpoint: string,
-  params: object = {},
-): Promise<T[]> {
-  return enqueue(() => fetchEndpointRaw<T>(endpoint, params));
+export interface EndpointRows {
+  meetings: Meeting;
+  sessions: Session;
+  drivers: Driver;
+  laps: Lap;
+  position: Position;
+  intervals: Interval;
+  stints: Stint;
+  pit: PitStop;
+  weather: Weather;
+  race_control: RaceControlMessage;
+  team_radio: TeamRadio;
+  session_result: SessionResult;
+  championship_drivers: ChampionshipDriver;
+  championship_teams: ChampionshipTeam;
 }
 
-// ---- Endpoint functions ----
+type Params = Partial<
+  Record<"year" | "session_key" | "meeting_key" | "driver_number" | "lap_number>" | "date>" | "date<", string | number>
+>;
 
-export interface DriverParams {
-  session_key?: SessionKey;
-  driver_number?: number;
-  meeting_key?: number;
+/** `date>` is OpenF1's inclusive "from" filter: `date>=X` is key `date>`, value `X`. */
+export function query<K extends keyof EndpointRows>(
+  endpoint: K,
+  params: Params,
+  signal?: AbortSignal,
+): Promise<EndpointRows[K][]> {
+  const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  return getJson(`/api/f1/${endpoint}?${qs}`, signal);
 }
 
-export function fetchDrivers(params: DriverParams = {}) {
-  return fetchEndpoint<Driver>("drivers", params);
+/** Circuit outline; circuits MultiViewer does not cover come from our own GPS-based set. */
+export async function fetchTrackMap(circuitKey: number, year: number, signal?: AbortSignal): Promise<MultiViewerTrackData> {
+  const own = (outlines as Record<string, MultiViewerTrackData>)[circuitKey];
+  return own ?? getJson<MultiViewerTrackData>(`/api/multiviewer/circuits/${circuitKey}/${year}`, signal);
 }
 
-export interface LocationParams {
-  session_key?: SessionKey;
-  driver_number?: number;
-  "date>"?: string;
-  "date>="?: string;
-  "date<"?: string;
-  "date<="?: string;
+export const fetchLocations = (sessionKey: number, from: number, to: number) =>
+  getJson<CompactLocations>(`/api/replay/location?session_key=${sessionKey}&from=${from}&to=${to}`);
+
+export const fetchCarData = (sessionKey: number, driver: number, from: number, to: number) =>
+  getJson<CompactCarData>(
+    `/api/replay/car?session_key=${sessionKey}&driver_number=${driver}&from=${from}&to=${to}`,
+  );
+
+export interface LiveStatus {
+  live: boolean;
+  connected: boolean;
+  session: Session | null;
+  meetingName: string;
+  totalLaps: number | null;
 }
 
-export function fetchLocations(params: LocationParams = {}) {
-  return fetchEndpoint<CarLocation>("location", params);
-}
+export const fetchLiveStatus = (signal?: AbortSignal) => getJson<LiveStatus>("/api/live", signal);
 
-export interface CarDataParams {
-  session_key?: SessionKey;
-  driver_number?: number;
-  "date>"?: string;
-  "date>="?: string;
-}
+export const fetchLiveRows = (sessionKey: number, since: number, signal?: AbortSignal) =>
+  getJson<LiveStatus & { sequence: number; rows: LiveRows }>(`/api/live?session=${sessionKey}&since=${since}`, signal);
 
-export function fetchCarData(params: CarDataParams = {}) {
-  return fetchEndpoint<CarData>("car_data", params);
-}
-
-export interface PositionParams {
-  session_key?: SessionKey;
-  driver_number?: number;
-}
-
-export function fetchPositions(params: PositionParams = {}) {
-  return fetchEndpoint<Position>("position", params);
-}
-
-export interface IntervalParams {
-  session_key?: SessionKey;
-  driver_number?: number;
-}
-
-export function fetchIntervals(params: IntervalParams = {}) {
-  return fetchEndpoint<Interval>("intervals", params);
-}
-
-export interface LapParams {
-  session_key?: SessionKey;
-  driver_number?: number;
-  lap_number?: number;
-  "lap_number>="?: number;
-}
-
-export function fetchLaps(params: LapParams = {}) {
-  return fetchEndpoint<Lap>("laps", params);
-}
-
-export interface StintParams {
-  session_key?: SessionKey;
-  driver_number?: number;
-}
-
-export function fetchStints(params: StintParams = {}) {
-  return fetchEndpoint<Stint>("stints", params);
-}
-
-export interface PitParams {
-  session_key?: SessionKey;
-  driver_number?: number;
-}
-
-export function fetchPitStops(params: PitParams = {}) {
-  return fetchEndpoint<PitStop>("pit", params);
-}
-
-export interface WeatherParams {
-  session_key?: SessionKey;
-  "date>="?: string;
-}
-
-export function fetchWeather(params: WeatherParams = {}) {
-  return fetchEndpoint<Weather>("weather", params);
-}
-
-export interface RaceControlParams {
-  session_key?: SessionKey;
-  "date>="?: string;
-  driver_number?: number;
-}
-
-export function fetchRaceControl(params: RaceControlParams = {}) {
-  return fetchEndpoint<RaceControlMessage>("race_control", params);
-}
-
-export interface TeamRadioParams {
-  session_key?: SessionKey;
-  "date>="?: string;
-  driver_number?: number;
-}
-
-export function fetchTeamRadio(params: TeamRadioParams = {}) {
-  return fetchEndpoint<TeamRadio>("team_radio", params);
-}
-
-export interface SessionParams {
-  session_key?: SessionKey;
-  meeting_key?: number;
-  year?: number;
-}
-
-export function fetchSessions(params: SessionParams = {}) {
-  return fetchEndpoint<Session>("sessions", params);
-}
-
-export interface MeetingParams {
-  meeting_key?: number;
-  year?: number;
-}
-
-export function fetchMeetings(params: MeetingParams = {}) {
-  return fetchEndpoint<Meeting>("meetings", params);
-}
-
-// ---- MultiViewer API (separate, not rate-limited) ----
-
-import type { MultiViewerTrackData } from "@/types/f1";
-
-export async function fetchTrackMap(
-  circuitKey: number,
-  year: number,
-): Promise<MultiViewerTrackData> {
-  const res = await fetch(`/api/multiviewer/circuits/${circuitKey}/${year}`);
-  if (!res.ok) throw new Error(`MultiViewer API failed: ${res.status}`);
-  return res.json();
+export function describeError(error: unknown): string {
+  const code = error instanceof ApiError ? error.code : "";
+  switch (code) {
+    case "archive_locked":
+      return "OpenF1 closes its free archive while a session is running. Follow the live session instead, or come back about half an hour after it ends.";
+    case "rate_limited":
+      return "OpenF1's free tier allows 30 requests a minute and it is used up. Wait a minute and try again.";
+    case "session_over":
+      return "Live timing has moved on to another session.";
+    case "offline":
+      return "The dashboard server is not responding. Check your connection and try again.";
+    default:
+      return "OpenF1 could not be reached. Try again in a moment.";
+  }
 }

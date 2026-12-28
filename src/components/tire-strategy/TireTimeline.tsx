@@ -1,118 +1,46 @@
 "use client";
 
-import { useMemo } from "react";
-import { useRaceStore } from "@/stores/raceStore";
+import { Empty } from "@/components/Panel";
+import { COMPOUNDS, UNKNOWN_COMPOUND } from "@/lib/constants";
+import { usePlayer } from "@/stores/player";
 import { useUIStore } from "@/stores/uiStore";
-import { COMPOUND_COLORS } from "@/lib/constants";
 
-const COMPOUND_LETTERS: Record<string, string> = {
-  SOFT: "S",
-  MEDIUM: "M",
-  HARD: "H",
-  INTERMEDIATE: "I",
-  WET: "W",
-};
-
-export function TireTimeline({ alwaysExpanded }: { alwaysExpanded?: boolean } = {}) {
-  const { tireStrategyExpanded, toggleTireStrategy } = useUIStore();
-  const { drivers, positions, stints, laps } = useRaceStore();
-
-  const totalLaps = useMemo(() => {
-    let max = 0;
-    laps.forEach((driverLaps) => {
-      for (const lap of driverLaps) {
-        if (lap.lap_number > max) max = lap.lap_number;
-      }
-    });
-    return max || 1;
-  }, [laps]);
-
-  const sortedDrivers = useMemo(() => {
-    const list = Array.from(drivers.values());
-    return list.sort((a, b) => {
-      const posA = positions.get(a.driver_number)?.position ?? 99;
-      const posB = positions.get(b.driver_number)?.position ?? 99;
-      return posA - posB;
-    });
-  }, [drivers, positions]);
-
-  if (drivers.size === 0) return null;
-
-  const isExpanded = alwaysExpanded || tireStrategyExpanded;
+export function TireTimeline() {
+  const snapshot = usePlayer((s) => s.snapshot);
+  const totalLaps = usePlayer((s) => s.totalLaps);
+  const selected = useUIStore((s) => s.selectedDriverNumber);
+  if (!snapshot?.drivers.some((d) => d.stints.length)) return <Empty>Tyre stints appear here once the cars are on track.</Empty>;
+  const scale = Math.max(1, totalLaps, snapshot.leaderLap);
 
   return (
-    <div className="rounded-lg border border-border bg-surface overflow-hidden h-full flex flex-col">
-      {!alwaysExpanded && (
-        <button
-          onClick={toggleTireStrategy}
-          className="flex items-center justify-between w-full px-3 py-2 border-b border-border text-[10px] font-bold uppercase tracking-widest text-text-muted hover:text-text-secondary transition-colors shrink-0"
-        >
-          <span>Tire Strategy</span>
-          <span className="text-[8px]">
-            {tireStrategyExpanded ? "\u25B2" : "\u25BC"}
-          </span>
-        </button>
-      )}
-      {alwaysExpanded && (
-        <div className="flex items-center px-3 py-2 border-b border-border text-[10px] font-bold uppercase tracking-widest text-text-muted shrink-0">
-          Tire Strategy
-        </div>
-      )}
-
-      {isExpanded && (
-        <div className="flex flex-col flex-1 min-h-0">
-          {/* Sticky lap axis at top */}
-          <div className="flex items-center gap-2 px-3 py-1 border-b border-border-subtle bg-surface sticky top-0 z-10 shrink-0">
-            <div className="w-14 shrink-0 text-[8px] text-text-muted font-bold uppercase">Laps</div>
-            <div className="flex-1 flex justify-between text-[8px] text-text-muted font-mono">
-              <span>0</span>
-              <span>{Math.round(totalLaps / 4)}</span>
-              <span>{Math.round(totalLaps / 2)}</span>
-              <span>{Math.round((totalLaps * 3) / 4)}</span>
-              <span>{totalLaps}</span>
-            </div>
-          </div>
-
-          {/* Scrollable driver stint bars */}
-          <div className="overflow-y-auto overflow-x-auto flex-1 px-3 py-1.5 space-y-[3px]">
-            {sortedDrivers.map((driver) => {
-              const driverStints = stints.get(driver.driver_number) || [];
-              const pos = positions.get(driver.driver_number)?.position;
-              const teamColor = `#${driver.team_colour}`;
-
-              return (
-                <div key={driver.driver_number} className="flex items-center gap-2 h-[22px]">
-                  <div className="w-14 shrink-0 flex items-center gap-1 text-[9px]">
-                    <span className="font-mono text-text-muted w-4 text-right">{pos ?? "?"}</span>
-                    <span className="font-bold" style={{ color: teamColor }}>{driver.name_acronym}</span>
-                  </div>
-                  <div className="flex-1 flex h-[18px] rounded overflow-hidden bg-surface-elevated">
-                    {driverStints
-                      .sort((a, b) => a.stint_number - b.stint_number)
-                      .map((stint) => {
-                        const stintLaps = (stint.lap_end || totalLaps) - stint.lap_start;
-                        const widthPct = (stintLaps / totalLaps) * 100;
-                        const color = COMPOUND_COLORS[stint.compound] || "#888";
-                        const letter = COMPOUND_LETTERS[stint.compound] || "?";
-                        const isDark = stint.compound === "SOFT" || stint.compound === "WET";
-                        return (
-                          <div
-                            key={stint.stint_number}
-                            className="flex items-center justify-center text-[8px] font-bold shrink-0 overflow-hidden"
-                            style={{ width: `${widthPct}%`, minWidth: 18, backgroundColor: color, color: isDark ? "#fff" : "#000" }}
-                            title={`${stint.compound}: Lap ${stint.lap_start}-${stint.lap_end || "?"}`}
-                          >
-                            {widthPct > 8 ? `${letter} ${stintLaps}` : letter}
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+      <div className="sticky top-0 z-10 ml-10 flex justify-between bg-surface py-1.5 font-mono text-[10px] tabular-nums text-text-muted">
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => <span key={f}>{f ? Math.round(scale * f) : "Lap 0"}</span>)}
+      </div>
+      <ul className="space-y-1">
+        {snapshot.drivers.map(({ driver, stints, retired }) => (
+          <li key={driver.driver_number} className={`flex h-5 items-center ${selected && selected !== driver.driver_number ? "opacity-60" : ""}`}>
+            <span className={`w-10 shrink-0 text-xs font-bold ${retired ? "text-text-muted" : ""}`}>{driver.name_acronym}</span>
+            <span className="flex h-4 flex-1 gap-0.5">
+              {stints.map((s) => {
+                const laps = Math.max(0, s.lap_end - s.lap_start + 1);
+                const width = (laps / scale) * 100;
+                const { letter, color, ink } = COMPOUNDS[s.compound] ?? UNKNOWN_COMPOUND;
+                return (
+                  <span
+                    key={s.stint_number}
+                    title={`${(s.compound ?? "unknown").toLowerCase()}, laps ${s.lap_start} to ${s.lap_end}${s.tyre_age_at_start ? `, ${s.tyre_age_at_start} laps old when fitted` : ""}`}
+                    className="flex items-center justify-center rounded-[3px] text-[10px] font-bold"
+                    style={{ width: `${width}%`, backgroundColor: color, color: ink }}
+                  >
+                    {width > 9 ? `${letter} ${laps}` : width > 3 ? letter : ""}
+                  </span>
+                );
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -10,9 +10,12 @@
   --color-border-subtle: #26262f;
   --color-text-primary: #f7f4f1;
   --color-text-secondary: #aaaaaa;
-  --color-text-muted: #67676d;
+  --color-text-muted: #9a9aa4;
   --color-accent: #e10600;
-  --color-accent-dark: #710e10;
+  --color-accent-hover: #b80500;
+  /* Accent as text on dark surfaces (4.5:1) */
+  --color-accent-text: #ff4d47;
+  --color-track: #4a4a55;
 
   --color-purple-best: #a855f7;
   --color-green-best: #22c55e;
@@ -23,7 +26,7 @@
   --color-tire-medium: #eab308;
   --color-tire-hard: #f5f5f5;
   --color-tire-intermediate: #22c55e;
-  --color-tire-wet: #3b82f6;
+  --color-tire-wet: #5b9cf6;
 
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jetbrains-mono);
@@ -37,41 +40,73 @@ body {
 
 /* Scrollbar styling */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: #303037;
-  border-radius: 2px;
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #47464c;
 }
 
-@keyframes flash {
-  0% {
-    background-color: rgba(225, 6, 0, 0.15);
-  }
-  100% {
-    background-color: transparent;
-  }
+:root {
+  color-scheme: dark;
 }
 
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+::selection {
+  background: var(--color-accent);
+  color: #fff;
+}
+
+button:not(:disabled),
+select {
+  cursor: pointer;
+}
+
+/* Playback scrubber: the coloured track underneath is drawn separately. */
+.scrubber {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.scrubber::-webkit-slider-runnable-track {
+  height: 20px;
+  background: transparent;
+}
+.scrubber::-moz-range-track {
+  background: transparent;
+}
+.scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--color-text-primary);
+}
+.scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

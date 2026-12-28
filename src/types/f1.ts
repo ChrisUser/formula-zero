@@ -1,12 +1,9 @@
-export type SessionKey = number | "latest";
-
 export interface MultiViewerTrackData {
   x: number[];
   y: number[];
   rotation: number;
+  corners?: { number: number; letter?: string; angle: number; trackPosition: { x: number; y: number } }[];
 }
-
-export type OpenF1Response<T> = T[];
 
 export interface Driver {
   meeting_key: number;
@@ -48,8 +45,9 @@ export interface CarData {
    * 0-1 = off
    * 8 = eligible
    * 10-14 = active/open
+   * null from 2026, when active aero replaced DRS
    */
-  drs: number;
+  drs: number | null;
   date: string;
 }
 
@@ -61,8 +59,9 @@ export interface Position {
 
 export interface Interval {
   driver_number: number;
-  gap_to_leader: number | null;
-  interval: number | null;
+  /** Seconds, or text such as "+1 LAP" */
+  gap_to_leader: number | string | null;
+  interval: number | string | null;
   date: string;
 }
 
@@ -85,9 +84,9 @@ export interface Lap {
    * Mini-sector status codes:
    * 0=unknown (gray), 2048=yellow, 2049=green, 2051=purple, 2064=red (pit/slow)
    */
-  segments_sector_1: number[];
-  segments_sector_2: number[];
-  segments_sector_3: number[];
+  segments_sector_1: (number | null)[];
+  segments_sector_2: (number | null)[];
+  segments_sector_3: (number | null)[];
 }
 
 export interface Stint {
@@ -102,8 +101,10 @@ export interface Stint {
 export interface PitStop {
   driver_number: number;
   lap_number: number;
-  /** Duration in seconds */
-  pit_duration: number;
+  /** Time in the pit lane, in seconds */
+  lane_duration: number | null;
+  /** Time stationary, in seconds (from the 2024 US GP onwards) */
+  stop_duration: number | null;
   date: string;
 }
 
@@ -128,6 +129,7 @@ export interface RaceControlMessage {
   scope: string | null;
   sector: number | null;
   driver_number: number | null;
+  lap_number: number | null;
   date: string;
 }
 
@@ -148,6 +150,7 @@ export interface Session {
   country_name: string;
   year: number;
   meeting_key: number;
+  is_cancelled?: boolean;
 }
 
 export interface Meeting {
@@ -159,4 +162,33 @@ export interface Meeting {
   date_start: string;
   date_end: string;
   year: number;
+  is_cancelled?: boolean;
+}
+
+export interface SessionResult {
+  position: number | null;
+  driver_number: number;
+  number_of_laps: number | null;
+  /** One value per qualifying segment in qualifying sessions */
+  gap_to_leader?: number | string | null | (number | null)[];
+  points?: number;
+  dnf: boolean;
+  dns: boolean;
+  dsq: boolean;
+}
+
+export interface ChampionshipDriver {
+  driver_number: number;
+  position_start: number | null;
+  position_current: number;
+  points_start: number | null;
+  points_current: number;
+}
+
+export interface ChampionshipTeam {
+  team_name: string;
+  position_start: number | null;
+  position_current: number;
+  points_start: number | null;
+  points_current: number;
 }
