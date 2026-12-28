@@ -2,6 +2,7 @@
 
 import { Headshot } from "@/components/Headshot";
 import { Empty, Panel } from "@/components/Panel";
+import { TelemetrySkeleton } from "@/components/Skeleton";
 import { getDrsState, teamColor } from "@/lib/constants";
 import { formatLapTime } from "@/lib/formatters";
 import { carSample, carState, usePlayer } from "@/stores/player";
@@ -77,9 +78,11 @@ export function TelemetryPanel() {
               <Meter label="Engine" value={car.rpm} max={13_500} text={car.rpm.toLocaleString("en")} color="bg-text-secondary" />
             </div>
           </>
+        ) : !live && (state === "loading" || state === "idle") ? (
+          <TelemetrySkeleton />
         ) : (
           <p className="py-6 text-center text-xs text-text-muted">
-            {live ? "Speed, gear and pedal data are published after the session." : state === "loading" || state === "idle" ? "Loading car data…" : state === "error" ? "Car data did not load. Retrying shortly." : "The car is not transmitting at this moment."}
+            {live ? "Speed, gear and pedal data are published after the session." : state === "error" ? "Car data did not load. Retrying shortly." : "The car is not transmitting at this moment."}
           </p>
         )}
 

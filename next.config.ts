@@ -8,7 +8,7 @@ const csp = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://media.formula1.com https://www.formula1.com",
-  "media-src https://livetiming.formula1.com",
+  "media-src 'self' https://livetiming.formula1.com",
   "font-src 'self'",
   `connect-src 'self'${isDev ? " ws:" : ""}`,
   "object-src 'none'",

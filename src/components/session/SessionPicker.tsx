@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Bone } from "@/components/Skeleton";
 import { formatCountdown } from "@/lib/formatters";
 import { describeError, fetchLiveStatus, query, type LiveStatus } from "@/lib/openf1";
 import { usePlayer } from "@/stores/player";
@@ -134,7 +135,7 @@ export function SessionPicker() {
             </div>
           ) : (
             <div ref={calendar} className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3" aria-busy={!season}>
-              {!season && Array.from({ length: 12 }, (_, i) => <div key={i} className="h-[62px] rounded-md bg-surface-elevated motion-safe:animate-pulse" />)}
+              {!season && Array.from({ length: 12 }, (_, i) => <Bone key={i} className="h-[66px]" />)}
               {season?.meetings.map((m) => {
                 const disabled = m.is_cancelled || Date.parse(m.date_start) > now;
                 const active = m.meeting_key === meeting?.meeting_key;
@@ -153,6 +154,14 @@ export function SessionPicker() {
             </div>
           )}
         </div>
+
+        {!season && !failed && (
+          <div aria-hidden className="space-y-3 border-t border-border p-4">
+            <Bone className="h-4 w-44" />
+            <div className="flex gap-2">{Array.from({ length: 5 }, (_, i) => <Bone key={i} className="h-9 w-24" />)}</div>
+            <div className="flex gap-2"><Bone className="h-11 flex-1" /><Bone className="h-11 flex-1" /></div>
+          </div>
+        )}
 
         {meeting && (
           <div className="border-t border-border p-4">

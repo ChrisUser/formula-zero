@@ -9,6 +9,7 @@ import { LapComparison } from "@/components/laps/LapComparison";
 import { Panel, Tabs } from "@/components/Panel";
 import { PlaybackBar } from "@/components/playback/PlaybackBar";
 import { RaceControlFeed } from "@/components/race-control/RaceControlFeed";
+import { DashboardSkeleton } from "@/components/Skeleton";
 import { SessionPicker } from "@/components/session/SessionPicker";
 import { TeamRadioPlayer } from "@/components/team-radio/TeamRadioPlayer";
 import { TelemetryPanel } from "@/components/telemetry/TelemetryPanel";
@@ -107,25 +108,15 @@ function Dashboard() {
 
 function Loading() {
   const { progress, loadLabel, meeting, session, close } = usePlayer();
-  const percent = Math.round(progress * 100);
   return (
-    <main className="m-auto w-full max-w-sm px-6">
-      <h1 className="text-xl font-semibold">{meeting?.meeting_name}</h1>
-      <p className="mb-5 text-sm text-text-secondary">{session?.session_name} {session?.year}</p>
-      <div role="progressbar" aria-label="Loading session" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1.5 overflow-hidden rounded-full bg-surface-hover">
-        <div className="h-full origin-left bg-accent transition-transform duration-300" style={{ transform: `scaleX(${progress})` }} />
-      </div>
-      <div className="mt-2 flex justify-between text-xs text-text-muted">
-        <span>{loadLabel}</span>
-        <button type="button" onClick={close} className="font-medium text-text-secondary underline-offset-4 hover:underline">Cancel</button>
-      </div>
-    </main>
+    <DashboardSkeleton title={session?.session_name} detail={`${meeting?.meeting_name} ${session?.year}`} progress={progress} label={loadLabel} onCancel={close} />
   );
 }
 
 export default function Home() {
   const phase = usePlayer((s) => s.phase);
-  const [restoring, setRestoring] = useState(true);
+  // The server cannot see the link, so the first render waits for the browser.
+  const [start, setStart] = useState<"checking" | "restoring" | "done">("checking");
 
   // Deep links: ?session=<key>&t=<epoch seconds>
   useEffect(() => {
@@ -134,6 +125,7 @@ export default function Home() {
     const at = Number(params.get("t"));
     const restore = async () => {
       if (Number.isInteger(key) && key > 0) {
+        setStart("restoring");
         try {
           const live = await fetchLiveStatus().catch(() => null);
           if (live?.live && live.session?.session_key === key) {
@@ -141,7 +133,7 @@ export default function Home() {
             void usePlayer.getState().open({
               meeting_key, circuit_key, circuit_short_name, country_name, date_start, date_end, year, meeting_name: live.meetingName,
             }, live.session, "live");
-            setRestoring(false);
+            setStart("done");
             return;
           }
           const [session] = await query("sessions", { session_key: key });
@@ -149,12 +141,13 @@ export default function Home() {
           if (session && meeting) void usePlayer.getState().open(meeting, session, at > 0 ? at * 1000 : "start");
         } catch { /* fall through to the picker */ }
       }
-      setRestoring(false);
+      setStart("done");
     };
     void restore();
   }, []);
 
-  if (restoring) return null;
+  if (start === "checking") return null;
+  if (start === "restoring" && phase === "picker") return <DashboardSkeleton label="Opening the session" />;
   return (
     <ErrorBoundary>
       {phase === "picker" && <SessionPicker />}

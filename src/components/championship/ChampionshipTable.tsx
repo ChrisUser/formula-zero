@@ -8,15 +8,16 @@ import { usePlayer } from "@/stores/player";
 export function ChampionshipTable() {
   const { drivers, teams } = usePlayer((s) => s.championship);
   const snapshot = usePlayer((s) => s.snapshot);
+  const absentDrivers = usePlayer((s) => s.absentDrivers);
   const finished = usePlayer((s) => s.snapshot?.status === "finished" || s.time >= s.end);
   const [view, setView] = useState<"drivers" | "teams">("drivers");
   if (!drivers.length && !teams.length) return <Empty>Championship points are published after races and sprints.</Empty>;
 
-  const entries = snapshot?.drivers.map((d) => d.driver) ?? [];
+  const entries = [...(snapshot?.drivers.map((d) => d.driver) ?? []), ...absentDrivers];
   const rows = (view === "drivers"
     ? drivers.map((d) => {
         const driver = entries.find((e) => e.driver_number === d.driver_number);
-        return { ...d, name: driver?.full_name ?? `#${d.driver_number}`, colour: driver?.team_colour };
+        return { ...d, name: driver?.full_name ?? `Driver no. ${d.driver_number}`, colour: driver?.team_colour };
       })
     : teams.map((t) => ({ ...t, name: t.team_name, colour: entries.find((e) => e.team_name === t.team_name)?.team_colour }))
   )

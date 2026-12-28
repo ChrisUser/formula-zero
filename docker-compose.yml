@@ -6,6 +6,7 @@ services:
     environment:
       # "off" disables the connection to Formula 1's public live timing.
       - LIVE_TIMING=${LIVE_TIMING:-on}
+      - DNS_FALLBACK=${DNS_FALLBACK:-on}
     read_only: true
     tmpfs:
       - /tmp

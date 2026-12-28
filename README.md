@@ -56,6 +56,7 @@ None is needed.
 | Variable | Purpose |
 |---|---|
 | `LIVE_TIMING` | `off` never connects to the live timing service |
+| `DNS_FALLBACK` | When the system cannot resolve the data services, the server asks an encrypted public resolver (Cloudflare, then Google) for those few host names. `off` disables it |
 
 There is no login: anyone who can open the dashboard uses it, and the server's OpenF1 quota.
 

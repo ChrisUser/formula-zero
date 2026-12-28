@@ -33,6 +33,14 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
   );
 }
 
+export function Spinner({ size = 14 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" className="animate-spin">
+      <path d="M12 3a9 9 0 0 1 9 9" />
+    </svg>
+  );
+}
+
 export function IconButton({
   icon, label, pressed, className = "", ...props
 }: { icon: IconName; label: string; pressed?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {

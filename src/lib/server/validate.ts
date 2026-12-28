@@ -36,14 +36,14 @@ const PARAMS: Record<string, RegExp> = {
 };
 
 /** Validate and canonicalise a query so equal requests share a cache entry. */
-export function validateQuery(params: URLSearchParams): string {
+export function validateQuery(params: URLSearchParams, scopes = ["year", "session_key", "meeting_key"]): string {
   const clean = new URLSearchParams();
   for (const [key, value] of [...params].sort(([a], [b]) => a.localeCompare(b))) {
     const rule = Object.hasOwn(PARAMS, key) ? PARAMS[key] : undefined;
     if (!rule || !rule.test(value) || clean.has(key)) throw new BadRequest("invalid_parameter");
     clean.set(key, value);
   }
-  if (!["year", "session_key", "meeting_key"].some((k) => clean.has(k))) {
+  if (!scopes.some((k) => clean.has(k))) {
     throw new BadRequest("missing_scope");
   }
   return clean.toString();

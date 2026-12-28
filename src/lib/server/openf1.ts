@@ -153,7 +153,8 @@ export async function openf1(
   params: URLSearchParams,
   ttlMs: number,
 ): Promise<string> {
-  const query = validateQuery(params);
+  // One driver across sessions is a small answer; any other endpoint needs a session or season.
+  const query = validateQuery(params, endpoint === "drivers" ? ["session_key", "meeting_key", "driver_number"] : undefined);
   const key = `${endpoint}?${query}`;
   const ended = sessionEnds.get(params.get("session_key") ?? "");
   if (ended && Date.now() - ended > FINAL_AFTER_MS) ttlMs = Math.max(ttlMs, FINAL_TTL_MS);

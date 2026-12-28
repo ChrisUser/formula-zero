@@ -6,7 +6,7 @@ import { ApiError, describeError, fetchLiveRows, fetchTrackMap, query } from "@/
 import { TelemetryStore, type CarSample } from "@/lib/telemetry";
 import { Timeline, type Snapshot, type StatusSpan } from "@/lib/timeline";
 import { applyLapProfile, createRotator, getTrackPointAtProgress, type Point } from "@/lib/trackUtils";
-import type { ChampionshipDriver, ChampionshipTeam, Meeting, MultiViewerTrackData, Session } from "@/types/f1";
+import type { ChampionshipDriver, ChampionshipTeam, Driver, Meeting, MultiViewerTrackData, Session } from "@/types/f1";
 import { useUIStore } from "./uiStore";
 
 export const SPEEDS = [1, 2, 5, 10, 20] as const;
@@ -41,6 +41,8 @@ interface PlayerState {
   lapStarts: number[];
   track: TrackGeometry | null;
   championship: { drivers: ChampionshipDriver[]; teams: ChampionshipTeam[] };
+  /** Drivers with championship points who are not in this session. */
+  absentDrivers: Driver[];
 
   time: number;
   playing: boolean;
@@ -123,9 +125,18 @@ const idle = {
   phase: "picker" as const, progress: 0, loadLabel: "", error: null, missing: [],
   meeting: null, session: null, snapshot: null, isRace: false, start: 0, end: 0,
   totalLaps: 0, spans: [], lapStarts: [], track: null,
-  championship: { drivers: [], teams: [] },
+  championship: { drivers: [], teams: [] }, absentDrivers: [],
   time: 0, playing: false, speed: 1 as Speed, live: false, followingLive: false, liveError: null,
 };
+
+/** Look drivers up in the season's other sessions: numbers are reused between seasons. */
+async function findDrivers(numbers: number[], year: number, signal: AbortSignal): Promise<Driver[]> {
+  const meetings = new Set((await query("meetings", { year }, signal)).map((m) => m.meeting_key));
+  const found = await Promise.all(
+    numbers.map(async (n) => (await query("drivers", { driver_number: n }, signal)).findLast((d) => meetings.has(d.meeting_key) && d.full_name)),
+  );
+  return found.filter((d): d is Driver => d !== undefined);
+}
 
 function setUrl(session: number | null) {
   const url = new URL(window.location.href);
@@ -295,6 +306,13 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           championship: { drivers: dStandings, teams: tStandings },
         });
         startTicking(key);
+
+        const present = new Set(drivers.map((d) => d.driver_number));
+        const absent = dStandings.map((d) => d.driver_number).filter((n) => !present.has(n));
+        if (absent.length) {
+          const found = await findDrivers(absent, session.year, signal).catch(() => []);
+          if (!signal.aborted) set({ absentDrivers: found });
+        }
       } catch (error) {
         if (signal.aborted) return;
         stopEngine();
